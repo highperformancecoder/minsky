@@ -66,7 +66,8 @@ LIBOBJS=$(addprefix $(BUILD)/,$(addsuffix .o,$(MODEL_OBJS) $(ENGINE_OBJS) $(SCHE
 MAINOBJS=$(addprefix $(BUILD)/,$(addsuffix .o,$(MAIN_OBJS)))
 
 # As in the native build, the Ravel C API sources are plain C++, without classdesc descriptors
-RAVEL_PLAIN=$(addprefix $(BUILD)/,ravelState CSVTools wasmRavelCAPI)
+# (wasmRavelCAPI uses them for JSON conversion, so is built with CLASSDESC)
+RAVEL_PLAIN=$(addprefix $(BUILD)/,ravelState CSVTools)
 $(addsuffix .o,$(RAVEL_PLAIN)) $(addsuffix .d,$(RAVEL_PLAIN)): CFLAGS:=$(filter-out -DCLASSDESC,$(CFLAGS))
 
 TARGET=jsminsky.js

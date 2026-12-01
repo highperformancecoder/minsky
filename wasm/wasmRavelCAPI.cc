@@ -22,6 +22,8 @@
   translated and scaled the context when render() is called, so the
   CAPIRenderer argument is unused.
 
+  wasm is single threaded, so the updateMutex of ravelCAPI::Ravel is not used.
+
   Not supported by the plugin, so not implemented here:
     - Database (no database support in the wasm plugin)
     - toXML/fromXML (use get/setRavelState)
@@ -32,6 +34,10 @@
 #include "capiRenderer.h"
 #include "tensorInterface.h"
 #include "hypercube.h"
+#include "ravelState.xcd" // classdesc: enum keys, and JSON (un)packing of RavelState & co
+#include "json_pack_base.h"
+#include "json_unpack_base.h"
+#include <classdesc_epilogue.h>
 
 #include <emscripten/bind.h>
 #include <emscripten/val.h>
@@ -49,6 +55,10 @@ struct CAPIRavel
 {
   val obj; ///< the plugin's Ravel object
   explicit CAPIRavel(val o): obj(std::move(o)) {}
+  // embind objects must be explicitly freed
+  ~CAPIRavel() {obj.call<void>("delete");}
+  CAPIRavel(const CAPIRavel&)=delete;
+  void operator=(const CAPIRavel&)=delete;
 };
 struct CAPIRavelDatabase {};
 
@@ -60,22 +70,13 @@ namespace
 
   bool factorySet() {return factory.typeOf().as<string>()=="function";}
 
-  const char* const orderNames[]=
-    {"none","forward","reverse","custom","staticForward","staticReverse","dynamicForward","dynamicReverse"};
-  const char* const reductionNames[]={"sum","prod","av","stddev","min","max"};
-
-  string orderName(ravel::HandleSort::Order o) {return orderNames[int(o)];}
-  string reductionName(ravel::Op::ReductionOp o) {return reductionNames[int(o)];}
-
-  /// Call \a path on plugin object \a obj, with JSON array \a args.
-  /// @return the parsed JSON result
-  val rcall(const val& obj, const string& path, const val& args)
+  /// Call \a path on plugin object \a obj, with \a argsJson, a JSON array of arguments
+  /// @return the result as JSON
+  string rcallJson(const val& obj, const string& path, const string& argsJson)
   {
     try
       {
-        auto json=val::global("JSON");
-        val r=obj.call<val>("call",path,json.call<string>("stringify",args));
-        return json.call<val>("parse",r.call<string>("json"));
+        return obj.call<val>("call",path,argsJson).call<string>("json");
       }
     catch (const std::exception&) {throw;}
     catch (...)
@@ -84,6 +85,13 @@ namespace
         errorMsg="Ravel plugin call failed: "+path;
         throw runtime_error(errorMsg);
       }
+  }
+
+  /// as rcallJson, but arguments are a Javascript array, and the result is parsed into a value
+  val rcall(const val& obj, const string& path, const val& args)
+  {
+    auto json=val::global("JSON");
+    return json.call<val>("parse",rcallJson(obj,path,json.call<string>("stringify",args)));
   }
 
   val args() {return val::array();}
@@ -95,90 +103,33 @@ namespace
     return r;
   }
 
-  template <class T> val toJS(const vector<T>& x)
-  {
-    val r=val::array();
-    for (auto& i: x) r.call<void>("push",i);
-    return r;
-  }
-
+  template <class T> val toJS(const vector<T>& x) {return val::array(x);}
   template <class T> vector<T> fromJS(const val& x)
   {
-    vector<T> r;
-    if (x.isUndefined() || x.isNull()) return r;
-    const unsigned n=x["length"].as<unsigned>();
-    r.reserve(n);
-    for (unsigned i=0; i<n; ++i) r.push_back(x[i].template as<T>());
+    if (x.isUndefined() || x.isNull()) return {};
+    return emscripten::vecFromJSArray<T>(x);
+  }
+
+  // classdesc provides the conversion between enums and their names,
+  // which the plugin uses in its JSON
+  string orderName(ravel::HandleSort::Order o) {return classdesc::enumKey<ravel::HandleSort::Order>(int(o));}
+  string reductionName(ravel::Op::ReductionOp o) {return classdesc::enumKey<ravel::Op::ReductionOp>(int(o));}
+
+  /// JSON representation of \a x, as used by the plugin
+  template <class T> string toJson(const T& x)
+  {
+    classdesc::json_pack_t jp;
+    jp<<x;
+    return classdesc::write(jp);
+  }
+
+  template <class T> T fromJson(const string& json)
+  {
+    classdesc::json_pack_t jp;
+    classdesc::read(json,jp);
+    T r;
+    jp>>r;
     return r;
-  }
-
-  template <class E, size_t N> E enumFromName(const char* const (&names)[N], const string& s)
-  {
-    for (size_t i=0; i<N; ++i)
-      if (s==names[i]) return E(i);
-    return E(0);
-  }
-
-  val toJS(const ravel::HandleState& h)
-  {
-    val r=val::object();
-    r.set("description",h.description);
-    r.set("x",h.x);
-    r.set("y",h.y);
-    r.set("collapsed",h.collapsed);
-    r.set("displayFilterCaliper",h.displayFilterCaliper);
-    r.set("reductionOp",reductionName(h.reductionOp));
-    r.set("order",orderName(h.order));
-    r.set("format",h.format);
-    r.set("customOrderIsInverted",h.customOrderIsInverted);
-    r.set("customOrder",toJS(h.customOrder));
-    r.set("customOrderComplement",toJS(h.customOrderComplement));
-    r.set("minLabel",h.minLabel);
-    r.set("maxLabel",h.maxLabel);
-    r.set("sliceLabel",h.sliceLabel);
-    return r;
-  }
-
-  ravel::HandleState handleStateFromJS(const val& v)
-  {
-    ravel::HandleState h;
-    h.description=v["description"].as<string>();
-    h.x=v["x"].as<double>();
-    h.y=v["y"].as<double>();
-    h.collapsed=v["collapsed"].as<bool>();
-    h.displayFilterCaliper=v["displayFilterCaliper"].as<bool>();
-    h.reductionOp=enumFromName<ravel::Op::ReductionOp>(reductionNames,v["reductionOp"].as<string>());
-    h.order=enumFromName<ravel::HandleSort::Order>(orderNames,v["order"].as<string>());
-    h.format=v["format"].as<string>();
-    h.customOrderIsInverted=v["customOrderIsInverted"].as<bool>();
-    h.customOrder=fromJS<string>(v["customOrder"]);
-    h.customOrderComplement=fromJS<string>(v["customOrderComplement"]);
-    h.minLabel=v["minLabel"].as<string>();
-    h.maxLabel=v["maxLabel"].as<string>();
-    h.sliceLabel=v["sliceLabel"].as<string>();
-    return h;
-  }
-
-  val toJS(const ravel::RavelState& s)
-  {
-    val r=val::object();
-    r.set("radius",s.radius);
-    val hs=val::array();
-    for (auto& h: s.handleStates) hs.call<void>("push",toJS(h));
-    r.set("handleStates",hs);
-    r.set("outputHandles",toJS(s.outputHandles));
-    return r;
-  }
-
-  ravel::RavelState ravelStateFromJS(const val& v)
-  {
-    ravel::RavelState s;
-    s.radius=v["radius"].as<double>();
-    const unsigned n=v["handleStates"]["length"].as<unsigned>();
-    for (unsigned i=0; i<n; ++i)
-      s.handleStates.push_back(handleStateFromJS(v["handleStates"][i]));
-    s.outputHandles=fromJS<string>(v["outputHandles"]);
-    return s;
   }
 }
 
@@ -195,6 +146,7 @@ namespace ravelCAPI
 {
   bool available() {return factorySet();}
   bool notInstalled() {return !factorySet();}
+  // TODO: the plugin should expose this (a static method on ravel::Ravel)
   bool ravelPro() {return versionFound.size()>=4 && versionFound.compare(versionFound.size()-4,4,"-pro")==0;}
   std::string lastError()
   {
@@ -206,11 +158,8 @@ namespace ravelCAPI
   {
     if (!factorySet()) return -1;
     // the plugin has no static entry point, so ask an instance
-    val r=factory();
-    int days=-1;
-    if (r.call<bool>("licenseValid")) days=rcall(r,"ravelDaysUntilExpiry",args()).as<int>();
-    r.call<void>("delete");
-    return days;
+    CAPIRavel r(factory());
+    return r.obj.call<bool>("licenseValid")? rcall(r.obj,"ravelDaysUntilExpiry",args()).as<int>(): -1;
   }
   std::string description(const RavelState&)
   {
@@ -233,14 +182,13 @@ namespace ravelCAPI
     if (!factorySet()) return;
     try
       {
-        val r=factory();
-        if (!r.call<bool>("licenseValid"))
+        auto r=make_unique<CAPIRavel>(factory());
+        if (!r->obj.call<bool>("licenseValid"))
           {
             errorMsg="Ravel license token invalid";
-            r.call<void>("delete");
             return;
           }
-        ravel=new CAPIRavel(r);
+        ravel=r.release();
         versionFound=RCALL("version",args()).as<string>();
         if (RCALL("ravelDaysUntilExpiry",args()).as<int>()<0)
           errorMsg="Expired";
@@ -259,135 +207,112 @@ namespace ravelCAPI
       }
   }
 
-  Ravel::~Ravel()
-  {
-    if (ravel)
-      {
-        ravel->obj.call<void>("delete"); // embind objects must be explicitly freed
-        delete ravel;
-      }
-  }
+  Ravel::~Ravel() {delete ravel;}
 
-  void Ravel::clear() {lock_guard lock(updateMutex); if (ravel) RCALL("clear",args());}
+  void Ravel::clear() {if (ravel) RCALL("clear",args());}
   void Ravel::cancel(bool) {} // the plugin has no cancellable operations
 
   void Ravel::render(CAPIRenderer&) const
   {
     if (!ravel) return;
-    shared_lock<shared_mutex> lock(updateMutex);
     // draws directly into the canvas context, relative to its current
     // transformation. Must be the embind method: call("render") is not supported
     ravel->obj.call<void>("render");
   }
 
   void Ravel::onMouseDown(double x, double y)
-  {lock_guard<shared_mutex> lock(updateMutex); if (ravel) RCALL("onMouseDown",args(x,y));}
+  {if (ravel) RCALL("onMouseDown",args(x,y));}
   void Ravel::onMouseUp(double x,double y)
-  {lock_guard<shared_mutex> lock(updateMutex); if (ravel) RCALL("onMouseUp",args(x,y));}
+  {if (ravel) RCALL("onMouseUp",args(x,y));}
   bool Ravel::onMouseMotion(double x,double y)
   {
-    lock_guard<shared_mutex> lock(updateMutex);
     return ravel && RCALL("onMouseMotion",args(x,y)).as<bool>();
   }
   bool Ravel::onMouseOver(double x,double y)
   {
-    lock_guard<shared_mutex> lock(updateMutex);
     return ravel && RCALL("onMouseOver",args(x,y)).as<bool>();
   }
   void Ravel::onMouseLeave()
-  {lock_guard<shared_mutex> lock(updateMutex); if (ravel) RCALL("onMouseLeave",args());}
+  {if (ravel) RCALL("onMouseLeave",args());}
   void Ravel::rescale(double radius)
-  {lock_guard<shared_mutex> lock(updateMutex); if (ravel) RCALL("rescale",args(radius));}
+  {if (ravel) RCALL("rescale",args(radius));}
 
   double Ravel::radius() const
   {
     if (!ravel) return ravelDefaultRadius;
-    shared_lock<shared_mutex> lock(updateMutex);
     return RCALL("radius",args()).as<double>();
   }
   size_t Ravel::rank() const
   {
     if (!ravel) return 0;
-    shared_lock<shared_mutex> lock(updateMutex);
     return RCALL("rank",args()).as<size_t>();
   }
   std::string Ravel::description() const
   {
     if (!ravel) return "";
-    shared_lock<shared_mutex> lock(updateMutex);
     return RCALL("description",args()).as<string>();
   }
 
   void Ravel::setExplain(const std::string& explain, double x, double y)
-  {lock_guard<shared_mutex> lock(updateMutex); if (ravel) RCALL("setExplain",args(explain,x,y));}
+  {if (ravel) RCALL("setExplain",args(explain,x,y));}
   void Ravel::resetExplain()
-  {lock_guard<shared_mutex> lock(updateMutex); if (ravel) RCALL("setExplain",args(string(),0.0,0.0));}
+  {if (ravel) RCALL("setExplain",args(string(),0.0,0.0));}
   std::string Ravel::explain(double x, double y)
   {
     if (!ravel) return "";
-    shared_lock<shared_mutex> lock(updateMutex);
     return RCALL("explain",args(x,y)).as<string>();
   }
 
   std::vector<size_t> Ravel::outputHandleIds() const
   {
     if (!ravel) return {};
-    shared_lock<shared_mutex> lock(updateMutex);
     return fromJS<size_t>(RCALL("handleIds",args()));
   }
   void Ravel::setOutputHandleIds(const std::vector<size_t>& ids)
   {
     if (!ravel) return;
-    lock_guard<shared_mutex> lock(updateMutex);
     // the plugin selects output handles by name, through its state
-    val state=RCALL("getState",args());
-    val names=val::array();
+    auto state=getRavelState();
+    state.outputHandles.clear();
     for (auto i: ids)
-      names.call<void>("push",state["handleStates"][i]["description"]);
-    state.set("outputHandles",names);
-    RCALL("setState",args(state));
+      if (i<state.handleStates.size())
+        state.outputHandles.push_back(state.handleStates[i].description);
+    setRavelState(state);
   }
   unsigned Ravel::numHandles() const
   {
     if (!ravel) return 0;
-    shared_lock<shared_mutex> lock(updateMutex);
     return RCALL("handles.size",args()).as<unsigned>();
   }
   int Ravel::selectedHandle() const
   {
     if (!ravel) return -1;
-    shared_lock<shared_mutex> lock(updateMutex);
     return RCALL("selectedHandleId",args()).as<int>();
   }
   std::string Ravel::handleDescription(int h) const
   {
     if (!ravel) return "";
-    shared_lock<shared_mutex> lock(updateMutex);
     return HCALL(h,"description",args()).as<string>();
   }
   void Ravel::setHandleDescription(int h, const std::string& description)
   {
     if (!ravel) return;
-    lock_guard<shared_mutex> lock(updateMutex);
     HCALL(h,"description",args(description));
   }
 
   size_t Ravel::numSliceLabels(size_t axis) const
   {
     if (!ravel) return 0;
-    shared_lock<shared_mutex> lock(updateMutex);
     return HCALL(axis,"sliceLabels.currentPermutation",args())["length"].as<size_t>();
   }
   size_t Ravel::numAllSliceLabels(size_t axis) const
   {
     if (!ravel) return 0;
-    shared_lock<shared_mutex> lock(updateMutex);
     return HCALL(axis,"sliceLabels.size",args()).as<size_t>();
   }
   std::vector<std::string> Ravel::sliceLabels(size_t axis) const
   {
     if (!ravel) return {};
-    shared_lock<shared_mutex> lock(updateMutex);
     // labels in original order, and the permutation selecting and ordering the visible ones
     auto all=fromJS<string>(HCALL(axis,"sliceLabels.labelsVector",args())["slices"]);
     vector<string> r;
@@ -398,7 +323,6 @@ namespace ravelCAPI
   std::vector<std::string> Ravel::allSliceLabels(size_t axis, HandleSort::Order order) const
   {
     if (!ravel) return {};
-    shared_lock<shared_mutex> lock(updateMutex);
     auto r=fromJS<string>(HCALL(axis,"sliceLabels.labelsVector",args())["slices"]);
     switch (order)
       {
@@ -412,32 +336,27 @@ namespace ravelCAPI
   void Ravel::displayFilterCaliper(size_t axis, bool display)
   {
     if (!ravel) return;
-    lock_guard<shared_mutex> lock(updateMutex);
     HCALL(axis,"displayFilterCaliper",args(display));
   }
   void Ravel::setSlicer(size_t axis, const std::string& sliceLabel)
   {
     if (!ravel) return;
-    lock_guard<shared_mutex> lock(updateMutex);
     HCALL(axis,"setSlicer",args(sliceLabel));
   }
   void Ravel::setCalipers(size_t axis, const std::string& l1, const std::string& l2)
   {
     if (!ravel) return;
-    lock_guard<shared_mutex> lock(updateMutex);
     HCALL(axis,"setCalipers",args(l1,l2));
   }
   std::pair<size_t,size_t> Ravel::getCaliperPositions(size_t axis)
   {
     if (!ravel) return {};
-    lock_guard<shared_mutex> lock(updateMutex);
     return {HCALL(axis,"sliceLabels.min",args()).as<size_t>(),
             HCALL(axis,"sliceLabels.max",args()).as<size_t>()};
   }
   void Ravel::setCaliperPositions(size_t axis, size_t p1, size_t p2)
   {
     if (!ravel) return;
-    lock_guard<shared_mutex> lock(updateMutex);
     auto all=fromJS<string>(HCALL(axis,"sliceLabels.labelsVector",args())["slices"]);
     if (p1>=all.size() || p2>=all.size()) return;
     HCALL(axis,"setCalipers",args(all[p1],all[p2]));
@@ -445,36 +364,31 @@ namespace ravelCAPI
   void Ravel::orderLabels(size_t axis, HandleSort::Order order)
   {
     if (!ravel) return;
-    lock_guard<shared_mutex> lock(updateMutex);
     HCALL(axis,"sliceLabels.order",args(orderName(order)));
   }
 
   void Ravel::nextReduction(Op::ReductionOp op)
-  {lock_guard<shared_mutex> lock(updateMutex); if (ravel) RCALL("nextRedOp",args(reductionName(op)));}
+  {if (ravel) RCALL("nextRedOp",args(reductionName(op)));}
   void Ravel::handleSetReduction(int h, Op::ReductionOp op)
   {
     if (!ravel) return;
-    lock_guard<shared_mutex> lock(updateMutex);
     HCALL(h,"reductionOp",args(reductionName(op)));
   }
 
   void Ravel::applyCustomPermutation(size_t axis, const std::vector<size_t>& indices)
   {
     if (!ravel) return;
-    lock_guard<shared_mutex> lock(updateMutex);
     HCALL(axis,"sliceLabels.customPermutation",args(toJS(indices)));
   }
   std::vector<size_t> Ravel::currentPermutation(size_t axis) const
   {
     if (!ravel) return {};
-    shared_lock<shared_mutex> lock(updateMutex);
     return fromJS<size_t>(HCALL(axis,"sliceLabels.currentPermutation",args()));
   }
 
   void Ravel::addHandle(const std::string& description, const std::vector<std::string>& sliceLabels)
   {
     if (!ravel) return;
-    lock_guard<shared_mutex> lock(updateMutex);
     RCALL("addHandle",args(description,toJS(sliceLabels)));
   }
 
@@ -486,32 +400,28 @@ namespace ravelCAPI
   HandleState Ravel::getHandleState(size_t handle) const
   {
     if (!ravel) return {};
-    shared_lock<shared_mutex> lock(updateMutex);
-    return handleStateFromJS(HCALL(handle,"getHandleState",args()));
+    return fromJson<HandleState>(rcallJson(handleObj(ravel,handle),"getHandleState","[]"));
   }
   void Ravel::setHandleState(size_t handle, const HandleState& handleState)
   {
     if (!ravel) return;
-    lock_guard<shared_mutex> lock(updateMutex);
-    HCALL(handle,"setHandleState",args(toJS(handleState)));
+    rcallJson(handleObj(ravel,handle),"setHandleState","["+toJson(handleState)+"]");
   }
   RavelState Ravel::getRavelState() const
   {
     if (!ravel) return {};
-    shared_lock<shared_mutex> lock(updateMutex);
-    return ravelStateFromJS(RCALL("getState",args()));
+    return fromJson<RavelState>(rcallJson(ravel->obj,"getState","[]"));
   }
   void Ravel::setRavelState(const RavelState& rState)
   {
     if (!ravel) return;
-    lock_guard<shared_mutex> lock(updateMutex);
-    RCALL("setState",args(toJS(rState)));
+    rcallJson(ravel->obj,"setState","["+toJson(rState)+"]");
   }
 
   void Ravel::adjustSlicer(int n)
-  {lock_guard<shared_mutex> lock(updateMutex); if (ravel) RCALL("adjustSlicer",args(n));}
+  {if (ravel) RCALL("adjustSlicer",args(n));}
   void Ravel::redistributeHandles()
-  {lock_guard<shared_mutex> lock(updateMutex); if (ravel) RCALL("redistributeHandles",args());}
+  {if (ravel) RCALL("redistributeHandles",args());}
 
   // The plugin's tensors live in its own heap, so tensor operations
   // are not delegated. Slicing is done by Minsky's own tensor chain,
@@ -530,7 +440,6 @@ namespace ravelCAPI
   void Ravel::populateFromHypercube(const civita::Hypercube& hc)
   {
     if (!ravel) throw std::runtime_error(lastError());
-    lock_guard<shared_mutex> lock(updateMutex);
     RCALL("populateFromHypercube",args(val::global("JSON").call<val>("parse",hc.json())));
   }
 
