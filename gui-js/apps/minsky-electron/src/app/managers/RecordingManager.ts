@@ -96,7 +96,8 @@ export class RecordingManager {
     const recordIgnoreCommands = [
       'minsky.canvas.getItemAt',
       'minsky.canvas.getItemAtFocus',
-      'minsky.canvas.getWireAt'
+      'minsky.canvas.getWireAt',
+      'minsky.variableValues.@keys'
     ];
 
     if (!recordIgnoreCommands.find((cmd) => command.includes(cmd)))
