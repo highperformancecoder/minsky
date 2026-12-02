@@ -8,7 +8,7 @@
 #   here if missing
 #
 # usage: make -C wasm [-j8] [DEBUG=1]
-#        make -C wasm test        run the node smoke test
+#        make -C wasm test        run the node smoke tests (also tests the Ravel plugin if RAVEL_TOKEN or the file ravelToken is present)
 #        make -C wasm clean
 .SUFFIXES: .xcd .rcd .tcd .gch .gcd $(SUFFIXES)
 
@@ -55,7 +55,7 @@ ENGINE_OBJS=clipboard databaseIngestor derivative equationDisplayRender equation
 	CSVParser minskyTensorOps mdlReader saver rungeKutta
 SCHEMA_OBJS=schema3 schema2 schema1 schema0 schemaHelper variableType operationType a85
 RESTSERVICE_OBJS=minskyRS RESTMinsky
-RAVEL_OBJS=ravelState CSVTools dynamicRavelCAPI hypercube index interpolateHypercube tensorOp xvector
+RAVEL_OBJS=ravelState CSVTools wasmRavelCAPI hypercube index interpolateHypercube tensorOp xvector
 MANSOURA_OBJS=plot SVGItem mansouraHTMLCanvas mansouraRecording mansouraNoCairo textMarkup
 WASM_OBJS=cairoStub windowInformationStub
 # objects that need an entry point of their own
@@ -66,7 +66,8 @@ LIBOBJS=$(addprefix $(BUILD)/,$(addsuffix .o,$(MODEL_OBJS) $(ENGINE_OBJS) $(SCHE
 MAINOBJS=$(addprefix $(BUILD)/,$(addsuffix .o,$(MAIN_OBJS)))
 
 # As in the native build, the Ravel C API sources are plain C++, without classdesc descriptors
-RAVEL_PLAIN=$(addprefix $(BUILD)/,ravelState CSVTools dynamicRavelCAPI)
+# (wasmRavelCAPI uses them for JSON conversion, so is built with CLASSDESC)
+RAVEL_PLAIN=$(addprefix $(BUILD)/,ravelState CSVTools)
 $(addsuffix .o,$(RAVEL_PLAIN)) $(addsuffix .d,$(RAVEL_PLAIN)): CFLAGS:=$(filter-out -DCLASSDESC,$(CFLAGS))
 
 TARGET=jsminsky.js
@@ -128,6 +129,7 @@ endif
 
 test: $(TARGET)
 	node test/smoke.js
+	node test/ravel.js   # skipped without a token
 
 clean:
 	rm -rf $(BUILD) $(TARGET) jsminsky.wasm

@@ -17,6 +17,7 @@
     <option>LoanableFunds.mky</option>
     <option>BasicGrowthModel.mky</option>
     <option>EndogenousMoney.mky</option>
+    <option>patents.rvl</option>
   </select>
   <button id="load">Load</button>
   <button id="fit">Zoom to fit</button>
@@ -38,6 +39,31 @@ const msg=text=>{document.getElementById('msg').textContent=text||'';};
 createMinsky({locateFile: f=>f+"?v=3"}).then(Module=>{
   const minsky=newMinsky(Module,'c',{onError: e=>msg(e.message||e)});
   window.minsky=minsky;   // for experimenting in the console
+  // Optional Ravel plugin (proprietary, so not part of the repository). If
+  // jsravel.js/jsravel.wasm and a file ravelToken (containing a licence token valid
+  // for this origin) are present next to this page, ravels are drawn into the same canvas.
+  fetch('ravelToken').then(r=>r.ok? r.text(): null).catch(()=>null).then(text=>{
+    const token=text&&text.trim();
+    if (!token) return;
+    const s=document.createElement('script');
+    s.src='jsravel.js';
+    s.onload=()=>{
+    // jsravel.js initialises the global Module asynchronously
+    let tries=0; // limit retries
+    const wait=setInterval(()=>{
+    if (!window.Module||!window.Module.Ravel) {
+      if (++tries>200) {
+        clearInterval(wait); msg('Ravel plugin failed to initialise');}
+        return;
+      }
+      clearInterval(wait);
+      Module.setRavelPlugin(()=>new window.Module.Ravel(
+          document.getElementById('c').getContext('2d'),token));
+      },50);
+    };
+    s.onerror=()=>msg('jsravel.js not found: Ravel is unavailable');
+    document.head.appendChild(s);
+  });
   let running=false, frame=0;
   const showT=()=>{document.getElementById('t').textContent='t='+minsky.t().toPrecision(5);};
   const tick=()=>{
