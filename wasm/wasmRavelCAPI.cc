@@ -76,7 +76,8 @@ namespace
   {
     try
       {
-        return obj.call<val>("call",path,argsJson).call<string>("json");
+        CAPIRavel r(obj.call<val>("call",path,argsJson));
+        return r.obj.call<string>("json");
       }
     catch (const std::exception&) {throw;}
     catch (...)

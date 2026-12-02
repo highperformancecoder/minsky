@@ -48,11 +48,16 @@ createMinsky({locateFile: f=>f+"?v=3"}).then(Module=>{
     const s=document.createElement('script');
     s.src='jsravel.js';
     s.onload=()=>{
-      // jsravel.js initialises the global Module asynchronously
-      const wait=setInterval(()=>{
-        if (!window.Module||!window.Module.Ravel) return;
-        clearInterval(wait);
-        Module.setRavelPlugin(()=>new window.Module.Ravel(
+    // jsravel.js initialises the global Module asynchronously
+    let tries=0; // limit retries
+    const wait=setInterval(()=>{
+    if (!window.Module||!window.Module.Ravel) {
+      if (++tries>200) {
+        clearInterval(wait); msg('Ravel plugin failed to initialise');}
+        return;
+      }
+      clearInterval(wait);
+      Module.setRavelPlugin(()=>new window.Module.Ravel(
           document.getElementById('c').getContext('2d'),token));
       },50);
     };

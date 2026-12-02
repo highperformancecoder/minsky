@@ -429,8 +429,9 @@ namespace minsky
               auto calipers=wrappedRavel.getCaliperPositions(outputHandleId);
               // sortByValue of the whole range of the dimension
               wrappedRavel.displayFilterCaliper(outputHandleId,false);
+              OnStackExit onExit([&](){
+                wrappedRavel.displayFilterCaliper(outputHandleId,hs.displayFilterCaliper);});
               sortByValue(hs.order);
-              wrappedRavel.displayFilterCaliper(outputHandleId,hs.displayFilterCaliper);
               wrappedRavel.setCaliperPositions(outputHandleId,calipers.first,calipers.second);
             }
             break;
