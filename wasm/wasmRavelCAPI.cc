@@ -172,11 +172,11 @@ namespace ravelCAPI
   // call a method on the plugin Ravel
 #define RCALL(...) rcall(ravel->obj,__VA_ARGS__)
   // call a method on handle \a axis of the plugin Ravel
-  static val handleObj(const CAPIRavel* r, size_t axis)
+  static CAPIRavel handleObj(const CAPIRavel* r, size_t axis)
   {
-    return r->obj.call<val>("call",string("handles.at"),string("[")+to_string(axis)+"]");
+    return CAPIRavel(r->obj.call<val>("call",string("handles.at"),string("[")+to_string(axis)+"]"));
   }
-#define HCALL(axis,...) rcall(handleObj(ravel,axis),__VA_ARGS__)
+#define HCALL(axis,...) rcall(handleObj(ravel,axis).obj,__VA_ARGS__)
 
   Ravel::Ravel()
   {
@@ -401,12 +401,12 @@ namespace ravelCAPI
   HandleState Ravel::getHandleState(size_t handle) const
   {
     if (!ravel) return {};
-    return fromJson<HandleState>(rcallJson(handleObj(ravel,handle),"getHandleState","[]"));
+    return fromJson<HandleState>(rcallJson(handleObj(ravel,handle).obj,"getHandleState","[]"));
   }
   void Ravel::setHandleState(size_t handle, const HandleState& handleState)
   {
     if (!ravel) return;
-    rcallJson(handleObj(ravel,handle),"setHandleState","["+toJson(handleState)+"]");
+    rcallJson(handleObj(ravel,handle).obj,"setHandleState","["+toJson(handleState)+"]");
   }
   RavelState Ravel::getRavelState() const
   {

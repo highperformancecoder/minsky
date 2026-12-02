@@ -14,7 +14,10 @@ const {makeMockContext}=require('./mockCanvas.js');
 
 (async()=>{
   const M=await createMinsky();
-  while (!R.Ravel) await new Promise(r=>setTimeout(r,50));
+  for (let i=0; !R.Ravel; ++i) {
+    if (i>400) throw new Error('timed out waiting for the Ravel plugin');
+    await new Promise(r=>setTimeout(r,50));
+  }
   const {ctx,log}=makeMockContext(800,600);
   const m=new M.Minsky(ctx);
   // the plugin checks its licence against the page location
