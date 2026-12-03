@@ -647,7 +647,16 @@ TEST_F(CanvasFixture, godleyEditorModeDefaultsToRowColButtons)
   second->toggleEditorMode();
   second->toggleEditorMode();
   EXPECT_FALSE(second->buttonDisplay());
+
+  canvas.addGodley();
+  auto third=canvas.itemFocus->godleyIconCast();
+  ASSERT_TRUE(third);
+  EXPECT_FALSE(third->editorMode());
+  third->toggleEditorMode();
+  EXPECT_TRUE(third->buttonDisplay());
+
   EXPECT_TRUE(first->buttonDisplay());
+  EXPECT_FALSE(second->buttonDisplay());
 }
 
 TEST_F(CanvasFixture, godleyResize)
