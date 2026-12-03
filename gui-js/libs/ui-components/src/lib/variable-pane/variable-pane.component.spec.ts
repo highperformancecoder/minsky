@@ -3,7 +3,7 @@ import { ActivatedRoute } from '@angular/router';
 import { RouterTestingModule } from '@angular/router/testing';
 import { ElectronService } from '@minsky/core';
 import { minsky } from '@minsky/shared';
-import { of } from 'rxjs';
+import { filter, firstValueFrom, of, skip } from 'rxjs';
 import { VariablePaneComponent } from './variable-pane.component';
 
 // the real canvas pulls in d3 (ESM only), and its rendering is not under test
@@ -99,7 +99,7 @@ describe('VariablePaneComponent', () => {
     // the component looks its form up via document.forms, so must be attached
     document.body.appendChild(fixture.nativeElement);
     fixture.detectChanges(); // triggers ngAfterViewInit -> initEvents
-    await fixture.whenStable();
+    await firstValueFrom(component.svgData$.pipe(filter((data) => data !== null)));
   }
 
   const checkbox = (type: string) =>
@@ -232,6 +232,22 @@ describe('VariablePaneComponent', () => {
       await create(vars);
       expect(component.containerWidth$.value).toMatch(/^\d+(\.\d+)?px$/);
     });
+  });
+
+  it('shows variables added while the browser is open and keeps its filters', async () => {
+    const hiddenFlow = { name: 'hidden', type: 'flow', value: 1 };
+    await create([hiddenFlow]);
+    checkbox('flow').checked = false;
+    component.select('flow');
+
+    const updated = firstValueFrom(component.svgData$.pipe(skip(1)));
+    mockMinsky.variableValues = fakeVariableValues([
+      hiddenFlow,
+      { name: 'newParameter', type: 'parameter', value: 2 },
+    ]);
+
+    expect((await updated).map((d) => d.symbol)).toEqual(['newParameter']);
+    expect(checkbox('flow').checked).toBe(false);
   });
 
   describe('onDragStarted', () => {
