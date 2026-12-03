@@ -39,9 +39,10 @@ function logFilter(c: string) {
   return !["mouseMove$", "requestRedraw$"].some(lf => c.match(lf));
 }
 
-function notifyVariablePanes(command: string) {
+function notifyVariablePanes(command: string, argCount: number) {
   // These commands can replace a variable's type without changing its key.
   if (!command.endsWith('.retype') &&
+      !(command.endsWith('.description') && argCount > 0) &&
       command !== 'minsky.convertVarType' &&
       command !== 'minsky.addIntegral' &&
       command !== 'minsky.canvas.renameItem' &&
@@ -73,7 +74,7 @@ export async function backend(command: string, ...args: any[]): Promise<any> {
     if (logFilter(command))
       log.info('Async Rest API: ',command,arg,"=>",response);
     const result = JSON5.parse(response);
-    if (response !== null) notifyVariablePanes(command);
+    if (response !== null) notifyVariablePanes(command, args.length);
     return result;
   } catch (error) {
     if (typeof(error)!=="string") error=error?.message;
@@ -109,7 +110,7 @@ export function backendSync(command: string, ...args: any[]) {
     if (logFilter(command))
       log.info('Sync Rest API: ',command,arg,"=>",response);
     const result = JSON5.parse(response);
-    notifyVariablePanes(command);
+    notifyVariablePanes(command, args.length);
     return result;
 }
 
