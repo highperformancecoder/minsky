@@ -611,17 +611,11 @@ LCOV_FLAGS=--no-external --ignore-errors gcov,mismatch,wrap,version
 lcov:
 	$(MAKE) clean
 	$(MAKE) tests
-#	lcov -i -c -d . $(LCOV_FLAGS) -o lcovi.info
 # ensure schema export code is exercised
 	-$(MAKE) minsky.xsd
 	-$(MAKE) sure
 	mkdir -p coverage
-	gcovr -r . --html --html-details -o coverage/index.html
-#	lcov -c -d .  $(LCOV_FLAGS) -o lcovt.info
-#	lcov -a lcovi.info -a lcovt.info -o lcov.info
-#	lcov -r lcov.info --ignore-errors unused */ecolab/* "*.cd" "*.xcd" "*.rcd" "*.tcd" -o lcovr.info 
-#	genhtml -o coverage lcovr.info
-
+	gcovr -r . --html --html-nested -o coverage/index.html
 
 compile_commands.json: Makefile
 	-rm *.o
