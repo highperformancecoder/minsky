@@ -627,6 +627,29 @@ TEST_F(CanvasFixture, wires)
   EXPECT_EQ(y,coords[3]);
 }
 
+TEST_F(CanvasFixture, godleyEditorModeDefaultsToRowColButtons)
+{
+  auto& canvas=minsky::minsky().canvas;
+  canvas.addGodley();
+  auto first=canvas.itemFocus->godleyIconCast();
+  ASSERT_TRUE(first);
+  EXPECT_TRUE(first->editorMode());
+  EXPECT_TRUE(first->buttonDisplay());
+
+  canvas.addGodley();
+  auto second=canvas.itemFocus->godleyIconCast();
+  ASSERT_TRUE(second);
+  EXPECT_FALSE(second->editorMode());
+  second->toggleEditorMode();
+  EXPECT_TRUE(second->buttonDisplay());
+
+  second->toggleButtons();
+  second->toggleEditorMode();
+  second->toggleEditorMode();
+  EXPECT_FALSE(second->buttonDisplay());
+  EXPECT_TRUE(first->buttonDisplay());
+}
+
 TEST_F(CanvasFixture, godleyResize)
 {
   model.reset(new Group);
