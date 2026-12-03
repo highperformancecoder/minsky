@@ -39,6 +39,22 @@ function logFilter(c: string) {
   return !["mouseMove$", "requestRedraw$"].some(lf => c.match(lf));
 }
 
+function notifyVariablePanes(command: string) {
+  // These commands can replace a variable's type without changing its key.
+  if (!command.endsWith('.retype') &&
+      command !== 'minsky.convertVarType' &&
+      command !== 'minsky.addIntegral' &&
+      command !== 'minsky.canvas.renameItem' &&
+      command !== 'minsky.undo' &&
+      command !== 'minsky.load') return;
+
+  for (const { url, context } of WindowManager.activeWindows.values()) {
+    if (url?.split('?')[0] === '#/headless/variable-pane' && !context.isDestroyed()) {
+      context.webContents.send(events.VARIABLE_PANE_INVALIDATED);
+    }
+  }
+}
+
 /** core function to call into C++ object heirarachy */
 export async function backend(command: string, ...args: any[]): Promise<any> {
   if (!command) {
@@ -56,7 +72,9 @@ export async function backend(command: string, ...args: any[]): Promise<any> {
     let response=await restService.call(command, arg);
     if (logFilter(command))
       log.info('Async Rest API: ',command,arg,"=>",response);
-    return JSON5.parse(response);
+    const result = JSON5.parse(response);
+    if (response !== null) notifyVariablePanes(command);
+    return result;
   } catch (error) {
     if (typeof(error)!=="string") error=error?.message;
     log.error('Async Rest API: ',command,arg,'=>Exception caught: ' + error);
@@ -90,7 +108,9 @@ export function backendSync(command: string, ...args: any[]) {
     let response=restService.call(command+".$sync", arg);
     if (logFilter(command))
       log.info('Sync Rest API: ',command,arg,"=>",response);
-    return JSON5.parse(response);
+    const result = JSON5.parse(response);
+    notifyVariablePanes(command);
+    return result;
 }
 
 export function logMessage(message: string) {
