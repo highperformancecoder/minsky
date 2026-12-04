@@ -1,0 +1,27 @@
+name: Feature Request
+description: Suggest an enhancement or new capability for Minsky / Ravel
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Use Case / Problem Statement
+      description: What workflow or modeling task is currently difficult, awkward, or impossible?
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed Solution & Example Attachment
+      description: |
+        Describe how you would like the feature to work.
+        **Note on GitHub uploads:** If attaching an example `.mky` or `.rvl` model file, GitHub blocks those extensions directly—either **compress it as a `.zip`** or **rename the extension to `.xml`** (e.g., `mockup.mky` → `mockup.xml`) before dragging it below.
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives Considered
+      description: Any workarounds or alternative designs you have considered (optional).
