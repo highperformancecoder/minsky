@@ -2,7 +2,8 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute } from '@angular/router';
 import { RouterTestingModule } from '@angular/router/testing';
 import { ElectronService } from '@minsky/core';
-import { minsky } from '@minsky/shared';
+import { events, minsky } from '@minsky/shared';
+import { EventEmitter } from 'node:events';
 import { filter, firstValueFrom, of, skip } from 'rxjs';
 import { VariablePaneComponent } from './variable-pane.component';
 
@@ -26,6 +27,7 @@ jest.mock('../svg-canvas/svg-canvas.component', () => {
 });
 jest.mock('@minsky/core', () => ({ ElectronService: class {} }));
 jest.mock('@minsky/shared', () => ({
+  events: { VARIABLE_PANE_INVALIDATED: 'variable-pane-invalidated' },
   minsky: {
     variableValues: undefined,
     canvas: { addVariable: jest.fn() },
@@ -90,6 +92,7 @@ function emulateFormNamedAccess() {
 describe('VariablePaneComponent', () => {
   let component: VariablePaneComponent;
   let fixture: ComponentFixture<VariablePaneComponent>;
+  let ipc: EventEmitter;
   const mockMinsky = minsky as any;
 
   async function create(vars: FakeVar[] = []) {
@@ -111,10 +114,14 @@ describe('VariablePaneComponent', () => {
 
   beforeEach(async () => {
     jest.clearAllMocks();
+    ipc = new EventEmitter();
     await TestBed.configureTestingModule({
       imports: [VariablePaneComponent, RouterTestingModule],
       providers: [
-        { provide: ElectronService, useValue: {} },
+        {
+          provide: ElectronService,
+          useValue: { on: ipc.on.bind(ipc), removeListener: ipc.removeListener.bind(ipc) },
+        },
         {
           provide: ActivatedRoute,
           useValue: { queryParams: of({ itemId: 7, systemWindowId: 42 }) },
@@ -248,6 +255,23 @@ describe('VariablePaneComponent', () => {
 
     expect((await updated).map((d) => d.symbol)).toEqual(['newParameter']);
     expect(checkbox('flow').checked).toBe(false);
+  });
+
+  it('updates the type and filter for a variable whose key stays the same', async () => {
+    await create([{ name: 'demand', type: 'flow', value: 1 }]);
+    checkbox('flow').checked = false;
+    component.select('flow');
+    expect(component.svgData$.value).toEqual([]);
+
+    const updated = firstValueFrom(component.svgData$.pipe(skip(1)));
+    mockMinsky.variableValues = fakeVariableValues([
+      { name: 'demand', type: 'parameter', value: 1 },
+    ]);
+    ipc.emit(events.VARIABLE_PANE_INVALIDATED);
+
+    expect(await updated).toMatchObject([{ symbol: 'demand', type: { name: 'parameter' } }]);
+    fixture.destroy();
+    expect(ipc.listenerCount(events.VARIABLE_PANE_INVALIDATED)).toBe(0);
   });
 
   describe('onDragStarted', () => {

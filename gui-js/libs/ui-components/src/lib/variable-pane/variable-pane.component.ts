@@ -16,6 +16,7 @@ import {
 import {
   VariableValue,
   VariableValues,
+  events,
   minsky
 } from '@minsky/shared';
 import { BehaviorSubject, exhaustMap, interval, Observable, startWith, Subject, takeUntil } from 'rxjs';
@@ -61,7 +62,9 @@ export class VariablePaneComponent implements OnDestroy, AfterViewInit {
   containerWidth$ = new BehaviorSubject<string>(null);
   
   destroy$ = new Subject<{}>();
-  private variableKeys: string[] | undefined;
+  private variableSnapshot?: { keys: string[]; revision: number };
+  private variableRevision = 0;
+  private readonly invalidateVariables = () => { ++this.variableRevision; };
 
   constructor(
     private electronService: ElectronService,
@@ -95,8 +98,9 @@ export class VariablePaneComponent implements OnDestroy, AfterViewInit {
 
     this.height = Math.round(this.variablePaneContainer.clientHeight);
 
-    // Wiring edits occur in another window. Check membership without reloading
-    // variable details or redrawing the pane when the keys have not changed.
+    // Wiring edits occur in another window. Watch keys for membership changes
+    // and invalidate the snapshot when an edit can change a type in place.
+    this.electronService.on(events.VARIABLE_PANE_INVALIDATED, this.invalidateVariables);
     this.zone.runOutsideAngular(() => {
       interval(500).pipe(
         startWith(0),
@@ -116,12 +120,13 @@ export class VariablePaneComponent implements OnDestroy, AfterViewInit {
   private async loadVariables(): Promise<DataPoint[] | undefined> {
     const supportedTypes = ['flow', 'parameter', 'stock', 'integral'];
     const varValues: VariableValues = minsky.variableValues;
+    const revision = this.variableRevision;
     const varKeys = await varValues.keys();
-    const previousKeys = this.variableKeys;
+    const previous = this.variableSnapshot;
     // The backend can return no result when its command queue is full.
     if (!Array.isArray(varKeys) ||
-        (previousKeys && previousKeys.length === varKeys.length &&
-          varKeys.every((key, index) => key === previousKeys[index]))) return;
+        (previous?.revision === revision && previous.keys.length === varKeys.length &&
+          varKeys.every((key, index) => key === previous.keys[index]))) return;
 
     const variables: DataPoint[] = [];
     for (const key of varKeys) {
@@ -141,7 +146,8 @@ export class VariablePaneComponent implements OnDestroy, AfterViewInit {
       d.maximum = await varValue.sliderMax();
       variables.push(d);
     }
-    this.variableKeys = varKeys;
+    if (revision !== this.variableRevision) return;
+    this.variableSnapshot = { keys: varKeys, revision };
     return variables;
   }
 
@@ -198,6 +204,7 @@ export class VariablePaneComponent implements OnDestroy, AfterViewInit {
   }
 
   ngOnDestroy() {
+    this.electronService.removeListener(events.VARIABLE_PANE_INVALIDATED, this.invalidateVariables);
     this.destroy$.next(undefined);
     this.destroy$.complete();
   }

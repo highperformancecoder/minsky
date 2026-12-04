@@ -60,6 +60,7 @@ export const events = {
   REPLAY_RECORDING: 'replay-recording',
   RESET_ZOOM: 'reset-zoom',
   RESET_SCROLL: 'reset-scroll',
+  VARIABLE_PANE_INVALIDATED: 'variable-pane-invalidated',
   SAVE_FILE_DIALOG: 'save-file-dialog',
   SAVE_HANDLE_DESCRIPTION: 'save-handle-description',
   SAVE_HANDLE_DIMENSION: 'save-handle-dimension',
