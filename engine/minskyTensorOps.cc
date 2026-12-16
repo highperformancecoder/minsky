@@ -407,6 +407,7 @@ namespace minsky
     void setArgument(const TensorPtr& a,const ITensor::Args& args) override {
       civita::DimensionedArgCachedOp::setArgument(a,args);
       errorMsg="";
+      argIndices.clear();
       switch (rank())
         {
         case 0: return;
@@ -422,6 +423,7 @@ namespace minsky
           break;
         }
       
+      delta=args.val;
       auto dimSize=arg->hypercube().xvectors[dimension].size();
       if (size_t(abs(delta))>=dimSize)
         {
@@ -429,7 +431,6 @@ namespace minsky
           return;
         }
       
-      delta=args.val;
       // remove initial slice of hypercube
       auto hc=arg->hypercube();
       
@@ -480,10 +481,11 @@ namespace minsky
   
     bool sameSlice(size_t i, size_t j) const
     {
-      // original implementation left on place for reference
-      //return cachedResult.rank()<=1 || (i%innerStride==j%innerStride && i/outerStride==j/outerStride);
       assert(i%innerStride==j%innerStride); // internally, delta should be a multiple of innerStride
-      return abs(ssize_t(i)-ssize_t(j))<ssize_t(outerStride); // simpler version of above
+      // i and j must lie in the same outer block. (Comparing |i-j| to outerStride is not
+      // equivalent: it lets differences wrap across the end of one row into the next
+      // when the differenced axis is not the slowest varying.)
+      return i/outerStride==j/outerStride;
     }
     
     void computeTensor(/*size_t idx*/) const override
@@ -493,17 +495,17 @@ namespace minsky
       if (!argIndices.empty())
         {
           assert(argIndices.size()==size());
-          for (auto idx: argIndices)
+          for (size_t k=0; k<argIndices.size(); ++k)
             {
               checkCancel();
-              cachedResult[idx]=arg->atHCIndex(argIndices[idx])-arg->atHCIndex(argIndices[idx]-delta);
+              cachedResult[k]=arg->atHCIndex(argIndices[k])-arg->atHCIndex(argIndices[k]-delta);
             }
         }
       else if (delta>=0)
         for (size_t idx=0; idx<cachedResult.size(); checkCancel(), ++idx)
           {
             auto ai=arg->hypercube().linealIndex(cachedResult.hypercube().splitIndex(idx));
-            auto t=ai+delta*innerStride;
+            auto t=ai+delta;
             if (sameSlice(t, ai))
               cachedResult[idx]=arg->atHCIndex(t)-arg->atHCIndex(ai);
             else
