@@ -474,6 +474,23 @@ TEST_F(TensorOpSuite, differenceFirstAxis)
         EXPECT_EQ(delta, res[i]) << "delta="<<delta<<" i="<<i;
     }
 
+  // difference along axis 1 (innerStride>1). Every result must be finite
+  for (int delta: {1,2,-1,-2})
+    {
+      evalOp<OperationType::difference>("1",delta);
+      auto& res=*to->vValue();
+      EXPECT_EQ(nd, res.hypercube().dims()[0]) << "delta="<<delta;
+      EXPECT_EQ(nc-abs(delta), res.hypercube().dims()[1]) << "delta="<<delta;
+      EXPECT_EQ(nd*(nc-abs(delta)), res.size()) << "delta="<<delta;
+      for (size_t i=0; i<res.size(); ++i)
+        EXPECT_EQ(10*delta, res[i]) << "axis=1 delta="<<delta<<" i="<<i;
+    }
+
+  // delta must be smaller than the dimension size
+  EXPECT_ANY_THROW(evalOp<OperationType::difference>("0",nd));
+  EXPECT_ANY_THROW(evalOp<OperationType::difference>("1",nc));
+  EXPECT_ANY_THROW(evalOp<OperationType::difference>("0",-int(nd)));
+
   // sparse: remove (d=2,c=1) and (d=1,c=2)
   vector<size_t> idx;
   for (size_t i=0; i<nd*nc; ++i)
