@@ -16,7 +16,6 @@ class civita__ITensorVal {}
 class classdesc__json_pack_t {}
 class classdesc__pack_t {}
 class classdesc__RESTProcess_t {}
-class ecolab__cairo__Surface {}
 class mansoura__IMansoura {}
 
 export class EventInterface extends CppClass {

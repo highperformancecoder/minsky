@@ -182,18 +182,7 @@ export class GodleyWidgetViewComponent implements OnDestroy, OnInit, AfterViewIn
       });
     });
 
-    this.godleyCanvasContainer.onwheel = this.onMouseWheelZoom;
   }
-
-  onMouseWheelZoom = async (event: WheelEvent) => {
-    event.preventDefault();
-    const zoomFactor = event.deltaY<0 ? ZOOM_IN_FACTOR : ZOOM_OUT_FACTOR;
-
-    const area = this.windowUtilityService.getDrawableArea();
-
-    //TODO: throttle here if required
-    //this.namedItemSubCommand.zoom(area.width/2, area.height/2, zoomFactor);
-  };
 
   async handleScroll(scrollTop: number, scrollLeft: number) {
     //TODO: throttle here if required
