@@ -286,7 +286,7 @@ TEST_F(TensorOpSuite, difference2D)
       {EXPECT_EQ(10,i);}
 }
 
-TEST_F(TensorOpSuite, DISABLED_difference2DunorderedSparse)
+TEST_F(TensorOpSuite, difference2DunorderedSparse)
 {
   vector<unsigned> dims{5,5};
   fromVal.hypercube(Hypercube(dims));
@@ -315,7 +315,7 @@ TEST_F(TensorOpSuite, DISABLED_difference2DunorderedSparse)
       {EXPECT_EQ(10,i);}
 }
 
-TEST_F(TensorOpSuite, DISABLED_difference1D)
+TEST_F(TensorOpSuite, difference1D)
 {
   vector<unsigned> dims{5};
   fromVal.hypercube(Hypercube(dims));
@@ -353,7 +353,7 @@ TEST_F(TensorOpSuite, DISABLED_difference1D)
   for (size_t _i=0; _i<4; ++_i) EXPECT_EQ(ii[_i], to->vValue()->index()[_i]);
 }
   
-TEST_F(TensorOpSuite, DISABLED_difference1DunorderedSparse)
+TEST_F(TensorOpSuite, difference1DunorderedSparse)
 {
   vector<unsigned> dims{5};
   fromVal.hypercube(Hypercube(dims));
@@ -386,7 +386,7 @@ TEST_F(TensorOpSuite, DISABLED_difference1DunorderedSparse)
   EXPECT_EQ(2, to->vValue()->hypercube().xvectors[0][0].value);
 }
   
-TEST_F(TensorOpSuite, DISABLED_difference2D_II)
+TEST_F(TensorOpSuite, difference2D_II)
 {
   vector<unsigned> dims{5,5,5};
   fromVal.hypercube(Hypercube(dims));
@@ -449,6 +449,50 @@ TEST_F(TensorOpSuite, DISABLED_difference2D_II)
   EXPECT_EQ(0, to->vValue()->hypercube().xvectors[1][0].value);
   vector<size_t> i2{3,8};
   for (size_t _i=0; _i<i2.size(); ++_i) EXPECT_EQ(i2[_i], to->vValue()->index()[_i]);
+}
+
+// Differencing along axis 0 (the fastest varying axis), so that the slices of
+// the differenced axis are contiguous and a difference must not wrap from the
+// end of one row into the start of the next.
+TEST_F(TensorOpSuite, differenceFirstAxis)
+{
+  const size_t nd=6, nc=3;
+  vector<unsigned> dims{unsigned(nd),unsigned(nc)};
+  fromVal.hypercube(Hypercube(dims));
+  for (size_t c=0; c<nc; ++c)
+    for (size_t d=0; d<nd; ++d)
+      fromVal[c*nd+d]=10*c+d;
+
+  for (int delta: {1,2,3,-1,-2,-3})
+    {
+      evalOp<OperationType::difference>("0",delta);
+      auto& res=*to->vValue();
+      EXPECT_EQ(nd-abs(delta), res.hypercube().dims()[0]) << "delta="<<delta;
+      EXPECT_EQ(nc, res.hypercube().dims()[1]) << "delta="<<delta;
+      EXPECT_EQ((nd-abs(delta))*nc, res.size()) << "delta="<<delta;
+      for (size_t i=0; i<res.size(); ++i)
+        EXPECT_EQ(delta, res[i]) << "delta="<<delta<<" i="<<i;
+    }
+
+  // sparse: remove (d=2,c=1) and (d=1,c=2)
+  vector<size_t> idx;
+  for (size_t i=0; i<nd*nc; ++i)
+    if (i!=8 && i!=13) idx.push_back(i);
+  fromVal.index(Index(set<size_t>(idx.begin(),idx.end())));
+  for (size_t i=0; i<fromVal.size(); ++i)
+    fromVal[i]=10*(idx[i]/nd)+idx[i]%nd;
+
+  evalOp<OperationType::difference>("0",2);
+  size_t cnt=0;
+  for (auto& i: *to->vValue())
+    if (std::isfinite(i))
+      {
+        EXPECT_EQ(2,i);
+        cnt++;
+      }
+  // 3 rows x 4 pairs, less the 3 pairs involving a missing element
+  EXPECT_EQ(9,cnt);
+  EXPECT_EQ(cnt, to->vValue()->size());
 }
 
 TEST_F(TensorOpSuite, gatherInterpolateValue)
