@@ -11,6 +11,8 @@
     "target": "es2022",
     "module": "esnext",
     "lib": ["es2020", "dom"],
+    "strict": false,
+    "ignoreDeprecations": "6.0",
     "skipLibCheck": true,
     "skipDefaultLibCheck": true,
     "esModuleInterop": true,
