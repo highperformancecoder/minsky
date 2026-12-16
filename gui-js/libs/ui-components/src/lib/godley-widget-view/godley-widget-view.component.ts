@@ -14,8 +14,6 @@ import {
   WindowUtilityService,
 } from '@minsky/core';
 import {
-  ZOOM_IN_FACTOR,
-  ZOOM_OUT_FACTOR,
   events,
   GodleyIcon,
   GodleyTableEditor
