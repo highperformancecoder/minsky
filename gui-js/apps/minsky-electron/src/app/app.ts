@@ -292,6 +292,33 @@ export default class App {
     loadResources();
     sanityCheck();
     
+    // Record renderer failures to the electron-log file (on macOS,
+    // ~/Library/Logs/<app name>/main.log), so that blank windows can
+    // be diagnosed in a packaged build launched from the Finder, where
+    // there is no console. warn/error are used as log.info is
+    // disabled in production builds (see backend-init.ts).
+    app.on('web-contents-created', (_event, contents) => {
+      const tag = () => `[webContents ${contents.id}]`;
+      contents.on('console-message', (event: any, level?: any, message?: any, line?: any, sourceId?: any) => {
+        // Electron >= 35 passes a details object in the event; older versions pass positional args
+        const d = event && event.message !== undefined ? event : {level, message, lineNumber: line, sourceId};
+        const lvl = typeof d.level === 'string' ? d.level : ['verbose','info','warning','error'][d.level] ?? String(d.level);
+        if (lvl === 'warning' || lvl === 'error')
+          log.warn(`${tag()} console.${lvl}: ${d.message} (${d.sourceId}:${d.lineNumber})`);
+      });
+      contents.on('did-fail-load', (_e, code, desc, url, isMainFrame) =>
+        log.error(`${tag()} did-fail-load code=${code} ${desc} url=${url} mainFrame=${isMainFrame}`));
+      contents.on('did-fail-provisional-load', (_e, code, desc, url) =>
+        log.error(`${tag()} did-fail-provisional-load code=${code} ${desc} url=${url}`));
+      contents.on('render-process-gone', (_e, details) =>
+        log.error(`${tag()} render-process-gone reason=${details.reason} exitCode=${details.exitCode}`));
+      contents.on('preload-error', (_e, preloadPath, error) =>
+        log.error(`${tag()} preload-error ${preloadPath}: ${error}`));
+      contents.on('unresponsive', () => log.warn(`${tag()} unresponsive`));
+      contents.on('did-finish-load', () =>
+        log.warn(`${tag()} did-finish-load ${contents.getURL()}`));
+    });
+
     App.application.on('window-all-closed', App.onWindowAllClosed); // Quit when all windows are closed.
     App.application.on('ready', App.onReady); // App is ready to load data
     App.application.on('activate', App.onActivate); // App is activated
