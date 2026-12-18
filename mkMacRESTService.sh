@@ -103,8 +103,11 @@ npm run build:electron
 # We only warrant the release of macOS we build on, so make that the
 # minimum system version recorded in the app's Info.plist
 # (LSMinimumSystemVersion). Electron's own value is too low. Only the
-# release is used (eg 13.0 for 13.7.8), not the patch level.
-minOSVersion=`sw_vers -productVersion|cut -f1 -d.`.0
+# release is used (eg 13.0.0 for 13.7.8), not the patch level. NB the
+# three part version is needed, as electron-builder's command line
+# parser converts a value like 13.0 into the number 13, which does not
+# end up as a string in Info.plist.
+minOSVersion=`sw_vers -productVersion|cut -f1 -d.`.0.0
 echo "Setting minimum macOS version to $minOSVersion"
 # NB on ventura, electron-builder needs to be 24.13.3 or older
 npx electron-builder --config.mac.minimumSystemVersion=$minOSVersion
