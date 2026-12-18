@@ -1,1 +1,1 @@
-#define MINSKY_VERSION "3.34.1"
+#define MINSKY_VERSION "3.32.2"
