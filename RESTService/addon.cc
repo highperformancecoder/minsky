@@ -574,6 +574,16 @@ struct MinskyAddon: public Addon<MinskyAddon>
 {
   // Actual global minsky object needs to be declared here, to ensure
   // threads are started and torn down at the right point in time.
+
+  // Members are destroyed in reverse order, so this runs after
+  // addOnMinsky has been destroyed. minsky::l_minsky must not be left
+  // dangling, as ~RenderNativeWindow of the static s_minsky object
+  // calls minsky() when the process exits.
+  struct ResetGlobalMinsky
+  {
+    ~ResetGlobalMinsky() {minsky::l_minsky=&minsky::s_minsky;}
+  } resetGlobalMinsky;
+
   minsky::AddOnMinsky addOnMinsky;
 
   MinskyAddon(Env env, Napi::Object exports)
