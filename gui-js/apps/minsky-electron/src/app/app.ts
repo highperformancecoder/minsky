@@ -315,8 +315,10 @@ export default class App {
       contents.on('preload-error', (_e, preloadPath, error) =>
         log.error(`${tag()} preload-error ${preloadPath}: ${error}`));
       contents.on('unresponsive', () => log.warn(`${tag()} unresponsive`));
-      contents.on('did-finish-load', () =>
-        log.warn(`${tag()} did-finish-load ${contents.getURL()}`));
+      // commenting this out to prevent log files filling up with normal stuff.
+      // enable for debugging purposes
+      //      contents.on('did-finish-load', () =>
+      //        log.warn(`${tag()} did-finish-load ${contents.getURL()}`));
     });
 
     App.application.on('window-all-closed', App.onWindowAllClosed); // Quit when all windows are closed.
