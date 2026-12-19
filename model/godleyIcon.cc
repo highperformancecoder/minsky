@@ -90,7 +90,6 @@ namespace minsky
         iWidth(150);
         iHeight(150);
         editor.adjustWidgets();
-        editor.disableButtons();
         return;
       }
     iWidth(800);
@@ -525,7 +524,6 @@ namespace minsky
     if (mouseFocus)
       {
         drawPorts(cairoShim);
-        displayTooltip(cairoShim,tooltip());
         drawResizeHandles(cairoShim);
       }
       

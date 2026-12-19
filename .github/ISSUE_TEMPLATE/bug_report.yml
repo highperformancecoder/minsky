@@ -1,0 +1,32 @@
+name: Bug Report
+description: Report a bug or unexpected behavior in Minsky / Ravel
+labels: ["bug"]
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: Description
+      description: What happened, and what did you expect to happen?
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to Reproduce, Model files and data attachment
+      description: |
+        Please attach a minimal `.mky` or `.rvl` model file that reproduces the issue.
+        **Note on GitHub uploads:** GitHub blocks `.mky` and `.rvl` extensions directly. Before dragging your file below, either **compress it as a `.zip`** or **rename the extension to `.xml`** (e.g., `example.mky` → `example.xml`).
+      placeholder: |
+        1. Open the attached model...
+        2. Click...
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: Minsky / Ravel Version & OS
+      placeholder: "e.g., Minsky 3.x on openSUSE / Windows 11 / macOS"
+    validations:
+      required: true

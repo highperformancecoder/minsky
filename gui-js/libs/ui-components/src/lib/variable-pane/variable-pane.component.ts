@@ -5,6 +5,7 @@ import {
   Component,
   ElementRef,
   HostListener,
+  NgZone,
   OnDestroy,
   ViewChild,
 } from '@angular/core';
@@ -15,9 +16,10 @@ import {
 import {
   VariableValue,
   VariableValues,
+  events,
   minsky
 } from '@minsky/shared';
-import { BehaviorSubject, Observable, Subject, takeUntil } from 'rxjs';
+import { BehaviorSubject, exhaustMap, interval, Observable, startWith, Subject, takeUntil } from 'rxjs';
 import { SvgCanvasComponent } from '../svg-canvas/svg-canvas.component';
 import { SvgCanvasHelper, SvgVariableTypes } from '../svg-canvas/constants/svg-constants';
 import { DataPoint } from '../svg-canvas/interfaces/datapoint';
@@ -60,10 +62,14 @@ export class VariablePaneComponent implements OnDestroy, AfterViewInit {
   containerWidth$ = new BehaviorSubject<string>(null);
   
   destroy$ = new Subject<{}>();
+  private variableSnapshot?: { keys: string[]; revision: number };
+  private variableRevision = 0;
+  private readonly invalidateVariables = () => { ++this.variableRevision; };
 
   constructor(
     private electronService: ElectronService,
-    private route: ActivatedRoute
+    private route: ActivatedRoute,
+    private zone: NgZone
   ) {
     this.route.queryParams.pipe(takeUntil(this.destroy$)).subscribe((params) => {
       this.itemId = params.itemId;
@@ -80,7 +86,7 @@ export class VariablePaneComponent implements OnDestroy, AfterViewInit {
       .nativeElement as HTMLElement;
   }
 
-  async initEvents() {
+  initEvents() {
     this.variablePaneContainer = this.variablePaneWrapper
       .nativeElement as HTMLElement;
 
@@ -91,28 +97,46 @@ export class VariablePaneComponent implements OnDestroy, AfterViewInit {
     }, { passive: false });
 
     this.height = Math.round(this.variablePaneContainer.clientHeight);
-    // set initial value of form elements from C++
-    const supportedTypes = ['flow','parameter','stock','integral'];
-    for (let i of supportedTypes)
-      document.forms['variablePane']['variablePane::'+i].checked=true;
 
-    this.allSvgData = [];
-    const varValues: VariableValues = await minsky.variableValues;
-    const varKeys = await varValues.keys();
-    for(let i = 0; i < varKeys.length; i++) {
-      const varValue: VariableValue = varValues.elem(varKeys[i]);
-      const typeName = await varValue.type();
-      if(!supportedTypes.some(t => t === typeName)) continue;
-      let trimmedName;
-      if(typeName === 'constant') {
-        continue;
-      } else {
-        trimmedName = (await varValue.name());
-        const splitName = trimmedName.split(':');
-        if(splitName.length > 1) {
-          trimmedName = splitName[1];
+    // Wiring edits occur in another window. Watch keys for membership changes
+    // and invalidate the snapshot when an edit can change a type in place.
+    this.electronService.on(events.VARIABLE_PANE_INVALIDATED, this.invalidateVariables);
+    this.zone.runOutsideAngular(() => {
+      interval(500).pipe(
+        startWith(0),
+        exhaustMap(() => this.loadVariables()),
+        takeUntil(this.destroy$)
+      ).subscribe((variables) => {
+        if (variables) {
+          this.zone.run(() => {
+            this.allSvgData = variables;
+            this.setPositions();
+          });
         }
-      }
+      });
+    });
+  }
+
+  private async loadVariables(): Promise<DataPoint[] | undefined> {
+    const supportedTypes = ['flow', 'parameter', 'stock', 'integral'];
+    const varValues: VariableValues = minsky.variableValues;
+    const revision = this.variableRevision;
+    const varKeys = await varValues.keys();
+    const previous = this.variableSnapshot;
+    // The backend can return no result when its command queue is full.
+    if (!Array.isArray(varKeys) ||
+        (previous?.revision === revision && previous.keys.length === varKeys.length &&
+          varKeys.every((key, index) => key === previous.keys[index]))) return;
+
+    const variables: DataPoint[] = [];
+    for (const key of varKeys) {
+      const varValue: VariableValue = varValues.elem(key);
+      const typeName = await varValue.type();
+      if (typeof typeName !== 'string') return;
+      if (!supportedTypes.includes(typeName)) continue;
+      const name = await varValue.name();
+      if (typeof name !== 'string') return;
+      const trimmedName = name.split(':')[1] ?? name;
       const d = SvgCanvasHelper.createData({ symbol: trimmedName, name: trimmedName, description: await varValue.detailedText(), type: SvgVariableTypes[typeName] });
       d.rotation = 0;
       d.value = await varValue.value();
@@ -120,9 +144,11 @@ export class VariablePaneComponent implements OnDestroy, AfterViewInit {
       d.value = d.value / Math.pow(10, d.exponent);
       d.minimum = await varValue.sliderMin();
       d.maximum = await varValue.sliderMax();
-      this.allSvgData.push(d);
+      variables.push(d);
     }
-    this.setPositions();
+    if (revision !== this.variableRevision) return;
+    this.variableSnapshot = { keys: varKeys, revision };
+    return variables;
   }
 
   setPositions() {
@@ -178,6 +204,7 @@ export class VariablePaneComponent implements OnDestroy, AfterViewInit {
   }
 
   ngOnDestroy() {
+    this.electronService.removeListener(events.VARIABLE_PANE_INVALIDATED, this.invalidateVariables);
     this.destroy$.next(undefined);
     this.destroy$.complete();
   }
