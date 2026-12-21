@@ -24,8 +24,8 @@ for i in debian fedora opensuse/leap ubuntu; do
     case $i in
         debian) versions="12 13";;
         ubuntu) versions="24.04 25.04 25.10 26.04 26.10";;
-        fedora) versions="41 42 43 44 rawhide";;
-        opensuse/leap) versions="15.6 16.0";;
+        fedora) versions="41 42 43 44 45 rawhide";;
+        opensuse/leap) versions="15.6 16.0 16.1";;
         *) versions=default;;
     esac
     for version in $versions; do
