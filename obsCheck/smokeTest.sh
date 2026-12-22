@@ -52,7 +52,7 @@ for i in Dockerfile-*[^~]; do
         Dockerfile-debian) versions="12 13";;
         Dockerfile-ubuntu) versions="24.04 25.04 25.10 26.04 26.10";;
         Dockerfile-fedora) versions="44 45";;
-        Dockerfile-leap) versions="15.6 16.0";;
+        Dockerfile-leap) versions="15.6 16.0 16.1";;
         *) versions=default;;
     esac
     for version in $versions; do
