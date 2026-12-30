@@ -72,6 +72,9 @@ namespace minsky
     double& valRef(); 
     const double& valRef() const;
     
+    friend class Sheet;
+    // A sheet offset selects the displayed plane and fixes the series axis to dimension zero.
+    void writeCSV(const std::string&, const std::string&, bool tabular, const size_t* sheetOffset) const;
     friend class VariableManager;
     friend struct SchemaHelper;
 

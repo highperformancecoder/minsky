@@ -22,6 +22,7 @@
 #include "minsky_epilogue.h"
 #include <gtest/gtest.h>
 #include <boost/filesystem.hpp>
+#include <fstream>
 
 using namespace minsky;
 using namespace std;
@@ -168,6 +169,50 @@ namespace
     
     // Other key - should return false
     EXPECT_FALSE(sheet.onKeyPress(0x0041, "A", 0));
+  }
+
+  TEST_F(SheetTest, exportSeriesUsesDisplayedPlaneAndPrecision)
+  {
+    auto& m=minsky::minsky();
+    m.canvas.addVariable("tensor",VariableType::parameter);
+    auto& param=*m.canvas.itemFocus->variableCast();
+    param.init("iota(2,3,2)");
+    m.canvas.addSheet();
+    auto& sheet=dynamic_cast<Sheet&>(*m.canvas.itemFocus);
+    m.model->addWire(param, sheet, 0);
+    m.reset();
+    param.vValue()->setValue(1,1.2345678901234567);
+
+    auto readCSV=[&](bool series) {
+      const auto path=boost::filesystem::unique_path();
+      sheet.exportAsCSV(path.string(),series);
+      ifstream file(path.string());
+      vector<string> lines;
+      for (string line; getline(file,line);)
+        lines.push_back(line);
+      file.close();
+      boost::filesystem::remove(path);
+      return lines;
+    };
+
+    auto lines=readCSV(true);
+    ASSERT_EQ(6u,lines.size());
+    EXPECT_TRUE(lines[3].ends_with(",0,1.2345678901234567"));
+    EXPECT_TRUE(lines[4].ends_with(",2,3"));
+    EXPECT_TRUE(lines[5].ends_with(",4,5"));
+
+    ASSERT_TRUE(sheet.scrollUp());
+    lines=readCSV(true);
+    ASSERT_EQ(6u,lines.size());
+    EXPECT_TRUE(lines[3].ends_with(",6,7"));
+    EXPECT_TRUE(lines[4].ends_with(",8,9"));
+    EXPECT_TRUE(lines[5].ends_with(",10,11"));
+
+    // One point per row still exports the full tensor.
+    lines=readCSV(false);
+    ASSERT_EQ(14u,lines.size());
+    EXPECT_TRUE(lines[3].ends_with(",1.2345678901234567"));
+    EXPECT_TRUE(lines.back().ends_with(",11"));
   }
 
   TEST_F(SheetTest, exportAsCSVWithoutValue)

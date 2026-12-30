@@ -527,7 +527,7 @@ void Sheet::exportAsCSV(const string& filename, bool tabular) const
   if (!value)
     throw_error("input not defined");
   VariableValue vv(VariableType::flow); vv=*value;
-  vv.exportAsCSV(filename,"",tabular);
+  vv.writeCSV(filename,"",tabular,&scrollOffset);
 }
 
 CLASSDESC_ACCESS_EXPLICIT_INSTANTIATION(minsky::Sheet);
