@@ -433,14 +433,14 @@ namespace minsky
 
   void VariableValue::exportAsCSV(const string& filename, const string& comment, bool tabular) const
   {
-    writeCSV(filename, comment, tabular, nullptr);
+    writeCSV(filename, comment, tabular);
   }
 
   void VariableValue::writeCSV(const string& filename, const string& comment, bool tabular,
-                               const size_t* sheetOffset) const
+                               int sheetOffset, bool horizontalIsLargestDim, bool currentPlaneOnly) const
   {
     ofstream of(filename);
-    if (sheetOffset)
+    if (currentPlaneOnly)
       of.precision(numeric_limits<double>::max_digits10);
     if (!of)
       throw runtime_error("Unable to open "+filename+" for writing.");
@@ -449,8 +449,9 @@ namespace minsky
                
     // Sheet vectors run vertically. Other variable exports use the longest axis.
     auto dims=hypercube().dims();
-    if (sheetOffset && rank()<2) tabular=false;
-    const size_t horizontalDim=sheetOffset? 0: max_element(dims.begin(),dims.end())-dims.begin();
+    if (currentPlaneOnly && rank()<2) tabular=false;
+    const size_t horizontalDim=horizontalIsLargestDim?
+      max_element(dims.begin(),dims.end())-dims.begin(): 0;
 
     const auto& xv=hypercube().xvectors;
     
@@ -485,8 +486,8 @@ namespace minsky
         size_t stride=1;
         for (size_t i=0; i<horizontalDim; ++i)
           stride*=dims[i];
-        const size_t first=sheetOffset && rank()>2? *sheetOffset: 0;
-        const size_t end=sheetOffset && rank()>2?
+        const size_t first=currentPlaneOnly && rank()>2? sheetOffset: 0;
+        const size_t end=currentPlaneOnly && rank()>2?
           std::min<size_t>(hypercube().numElements(),first+size_t(dims[0])*dims[1]): hypercube().numElements();
         for (size_t i=first; i<end; i+=stride*dims[horizontalDim])
           for (size_t j=0; j<stride; ++j)
@@ -500,7 +501,7 @@ namespace minsky
                   data.push_back(this->atHCIndex(i+j+k));
                   if (isfinite(data.back())) isData=true;
                 }
-              if (isData || sheetOffset)
+              if (isData || currentPlaneOnly)
                 {
                   auto idx=i+j;
                   for (size_t k=0; k<rank(); ++k)
@@ -509,7 +510,11 @@ namespace minsky
                       if (k!=horizontalDim)
                         {
                           if (k>1 || (k>0 && horizontalDim>0)) of<<",";
-                          of << "\""<<str(xv[k][div.rem], xv[k].dimension.units) << "\"";
+                          const auto label=str(xv[k][div.rem], xv[k].dimension.units);
+                          if (label.find('"')!=string::npos)
+                            of<<CSVQuote(label,',');
+                          else
+                            of<<'"'<<label<<'"';
                         }
                       idx=div.quot;
                     }

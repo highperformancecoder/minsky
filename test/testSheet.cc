@@ -183,9 +183,12 @@ namespace
     m.reset();
     param.vValue()->setValue(1,1.2345678901234567);
 
-    auto readCSV=[&](bool series) {
+    auto readCSV=[&](bool series, bool useSheet=true) {
       const auto path=boost::filesystem::unique_path();
-      sheet.exportAsCSV(path.string(),series);
+      if (useSheet)
+        sheet.exportAsCSV(path.string(),series);
+      else
+        param.vValue()->exportAsCSV(path.string(),"",series);
       ifstream file(path.string());
       vector<string> lines;
       for (string line; getline(file,line);)
@@ -213,6 +216,27 @@ namespace
     ASSERT_EQ(14u,lines.size());
     EXPECT_TRUE(lines[3].ends_with(",1.2345678901234567"));
     EXPECT_TRUE(lines.back().ends_with(",11"));
+
+    // Ordinary variables still choose the longest axis and export every plane.
+    lines=readCSV(true,false);
+    ASSERT_EQ(7u,lines.size());
+    EXPECT_TRUE(lines[3].ends_with(",0,2,4"));
+    EXPECT_TRUE(lines.back().ends_with(",7,9,11"));
+
+    param.init("iota(2,3,1)");
+    m.reset();
+    lines=readCSV(true);
+    ASSERT_EQ(6u,lines.size());
+    EXPECT_TRUE(lines[3].ends_with(",0,1"));
+
+    param.init("iota(2,3)");
+    m.reset();
+    lines=readCSV(true);
+    ASSERT_EQ(6u,lines.size());
+    EXPECT_TRUE(lines[5].ends_with(",4,5"));
+    lines=readCSV(false,false);
+    ASSERT_EQ(8u,lines.size());
+    EXPECT_TRUE(lines.back().ends_with(",5"));
   }
 
   TEST_F(SheetTest, exportAsCSVWithoutValue)

@@ -73,8 +73,10 @@ namespace minsky
     const double& valRef() const;
     
     friend class Sheet;
-    // A sheet offset selects the displayed plane and fixes the series axis to dimension zero.
-    void writeCSV(const std::string&, const std::string&, bool tabular, const size_t* sheetOffset) const;
+    friend class Ravel;
+    // A Ravel uses axis zero too, but exports all planes, unlike a Sheet at offset zero.
+    void writeCSV(const std::string&, const std::string&, bool tabular, int sheetOffset=0,
+                  bool horizontalIsLargestDim=true, bool currentPlaneOnly=false) const;
     friend class VariableManager;
     friend struct SchemaHelper;
 

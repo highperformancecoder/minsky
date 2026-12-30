@@ -253,7 +253,7 @@ void Sheet::computeValue()
   if (value && value->rank()>2)
     {
       const size_t delta=value->hypercube().xvectors[0].size()*value->hypercube().xvectors[1].size();
-      if (delta!=scrollDelta)
+      if (delta!=scrollDelta || scrollOffset>=value->hypercube().numElements())
         {
           scrollDelta=delta;
           scrollOffset=0;
@@ -527,7 +527,9 @@ void Sheet::exportAsCSV(const string& filename, bool tabular) const
   if (!value)
     throw_error("input not defined");
   VariableValue vv(VariableType::flow); vv=*value;
-  vv.writeCSV(filename,"",tabular,&scrollOffset);
+  if (tabular && scrollOffset>size_t(std::numeric_limits<int>::max()))
+    throw_error("sheet offset too large for CSV export");
+  vv.writeCSV(filename,"",tabular,tabular? static_cast<int>(scrollOffset): 0,false,true);
 }
 
 CLASSDESC_ACCESS_EXPLICIT_INSTANTIATION(minsky::Sheet);
