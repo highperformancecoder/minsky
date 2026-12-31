@@ -227,7 +227,7 @@ namespace minsky
     void displayDelayedTooltip(float x, float y) override;
     std::string tooltipText() const override {return tooltip().empty()? explanation: tooltip();}
     /// export the plotted data as a CSV file
-    /// @param tabular - if true, the longest dimension is split across columns as a horizontal dimension
+    /// @param tabular - if true, the first dimension runs across columns
     void exportAsCSV(const std::string& filename, bool tabular) const;
 
     Units units(bool) const override;

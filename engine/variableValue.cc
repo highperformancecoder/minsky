@@ -44,6 +44,7 @@
 #include "minsky_epilogue.h"
 
 #include <iomanip>
+#include <limits>
 #include <error.h>
 
 using namespace ecolab;
@@ -432,15 +433,25 @@ namespace minsky
 
   void VariableValue::exportAsCSV(const string& filename, const string& comment, bool tabular) const
   {
+    writeCSV(filename, comment, tabular);
+  }
+
+  void VariableValue::writeCSV(const string& filename, const string& comment, bool tabular,
+                               int sheetOffset, bool horizontalIsLargestDim, bool currentPlaneOnly) const
+  {
     ofstream of(filename);
+    if (currentPlaneOnly)
+      of.precision(numeric_limits<double>::max_digits10);
     if (!of)
       throw runtime_error("Unable to open "+filename+" for writing.");
     if (!comment.empty())
       of<<R"(""")"<<comment<<R"(""")"<<endl;
                
-    // calculate longest dimension
+    // Sheet vectors run vertically. Other variable exports use the longest axis.
     auto dims=hypercube().dims();
-    size_t longestDim=max_element(dims.begin(),dims.end())-dims.begin();
+    if (currentPlaneOnly && rank()<2) tabular=false;
+    const size_t horizontalDim=horizontalIsLargestDim?
+      max_element(dims.begin(),dims.end())-dims.begin(): 0;
 
     const auto& xv=hypercube().xvectors;
     
@@ -452,51 +463,62 @@ namespace minsky
       }
     of<<quoted("RavelHypercube=["+os.str()+"]")<<endl;
     if (tabular && rank()>0)
-      of<<"HorizontalDimension="<<quoted(xv[longestDim].name)<<endl;
+      of<<"HorizontalDimension="<<quoted(xv[horizontalDim].name)<<endl;
     
     for (size_t i=0; i<xv.size(); ++i)
-      if (!tabular || i!=longestDim)
+      if (!tabular || i!=horizontalDim)
         of<<CSVQuote(xv[i].name,',')<<",";
 
     if (tabular && rank()>0)
-      for (size_t k=0; k<dims[longestDim]; ++k)
+      for (size_t k=0; k<dims[horizontalDim]; ++k)
         {
           if (k>0) of<<",";
-          of<<CSVQuote(str(xv[longestDim][k],xv[longestDim].dimension.units),',');
+          of<<CSVQuote(str(xv[horizontalDim][k],xv[horizontalDim].dimension.units),',');
         }
     else
       of<<"value$";
     of<<"\n";
+
+    // Keep row labels quoted even when they contain only a line break or are empty.
+    auto writeLabel=[&of](const string& label) {
+      if (label.find('"')!=string::npos)
+        of<<CSVQuote(label,',');
+      else
+        of<<'"'<<label<<'"';
+    };
 
     auto idxv=index();
 
     if (tabular && rank()>0)
       {
         size_t stride=1;
-        for (size_t i=0; i<longestDim; ++i)
+        for (size_t i=0; i<horizontalDim; ++i)
           stride*=dims[i];
-        for (size_t i=0; i<hypercube().numElements(); i+=stride*dims[longestDim])
+        const size_t first=currentPlaneOnly && rank()>2? sheetOffset: 0;
+        const size_t end=currentPlaneOnly && rank()>2?
+          std::min<size_t>(hypercube().numElements(),first+size_t(dims[0])*dims[1]): hypercube().numElements();
+        for (size_t i=first; i<end; i+=stride*dims[horizontalDim])
           for (size_t j=0; j<stride; ++j)
             {
               // collect elements in a buffer, which can be discarded if no data on line
               bool isData=false;
               vector<double> data;
-              data.reserve(dims[longestDim]);
-              for (size_t k=0; k<stride*dims[longestDim]; k+=stride)
+              data.reserve(dims[horizontalDim]);
+              for (size_t k=0; k<stride*dims[horizontalDim]; k+=stride)
                 {
                   data.push_back(this->atHCIndex(i+j+k));
                   if (isfinite(data.back())) isData=true;
                 }
-              if (isData)
+              if (isData || currentPlaneOnly)
                 {
                   auto idx=i+j;
                   for (size_t k=0; k<rank(); ++k)
                     {
                       auto div=std::div(idx, ssize_t(dims[k]));
-                      if (k!=longestDim)
+                      if (k!=horizontalDim)
                         {
-                          if (k>1 || (k>0 && longestDim>0)) of<<",";
-                          of << "\""<<str(xv[k][div.rem], xv[k].dimension.units) << "\"";
+                          if (k>1 || (k>0 && horizontalDim>0)) of<<",";
+                          writeLabel(str(xv[k][div.rem], xv[k].dimension.units));
                         }
                       idx=div.quot;
                     }
@@ -519,7 +541,8 @@ namespace minsky
               for (size_t j=0; j<rank(); ++j)
                 {
                   auto div=std::div(idx, ssize_t(dims[j]));
-                  of << "\""<<str(xv[j][div.rem], xv[j].dimension.units) << "\",";
+                  writeLabel(str(xv[j][div.rem], xv[j].dimension.units));
+                  of<<",";
                   idx=div.quot;
                 }
               of << *d << "\n";

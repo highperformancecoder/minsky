@@ -76,7 +76,7 @@ namespace minsky
     void computeValue();
     
     /// export the plotted data as a CSV file
-    /// @param tabular - if true, the longest dimension is split across columns as a horizontal dimension
+    /// @param tabular - if true, export the current plane with the sheet column order and vertical vectors
     void exportAsCSV(const std::string& filename, bool tabular) const;
 
     bool showRavel=false;

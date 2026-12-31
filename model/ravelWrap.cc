@@ -545,7 +545,7 @@ namespace minsky
     if (!m_ports.empty())
       if (auto vv=m_ports[0]->getVariableValue())
         {
-          vv->exportAsCSV(filename, wrappedRavel.description(), tabular);
+          vv->writeCSV(filename, wrappedRavel.description(), tabular, 0, false);
           return;
         }
 
@@ -555,7 +555,7 @@ namespace minsky
     tp.ev->update(ValueVector::flowVars.data(), ValueVector::flowVars.size(), ValueVector::stockVars.data());
     v=*tensorOpFactory.create(itemPtrFromThis(), tp);
     // TODO: add some comment lines, such as source of data
-    v.exportAsCSV(filename, wrappedRavel.description(), tabular);
+    v.writeCSV(filename, wrappedRavel.description(), tabular, 0, false);
   }
 
   Units Ravel::units(bool check) const

@@ -72,6 +72,11 @@ namespace minsky
     double& valRef(); 
     const double& valRef() const;
     
+    friend class Sheet;
+    friend class Ravel;
+    // A Ravel uses axis zero too, but exports all planes, unlike a Sheet at offset zero.
+    void writeCSV(const std::string&, const std::string&, bool tabular, int sheetOffset=0,
+                  bool horizontalIsLargestDim=true, bool currentPlaneOnly=false) const;
     friend class VariableManager;
     friend struct SchemaHelper;
 
