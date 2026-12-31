@@ -479,6 +479,14 @@ namespace minsky
       of<<"value$";
     of<<"\n";
 
+    // Keep row labels quoted even when they contain only a line break or are empty.
+    auto writeLabel=[&of](const string& label) {
+      if (label.find('"')!=string::npos)
+        of<<CSVQuote(label,',');
+      else
+        of<<'"'<<label<<'"';
+    };
+
     auto idxv=index();
 
     if (tabular && rank()>0)
@@ -510,11 +518,7 @@ namespace minsky
                       if (k!=horizontalDim)
                         {
                           if (k>1 || (k>0 && horizontalDim>0)) of<<",";
-                          const auto label=str(xv[k][div.rem], xv[k].dimension.units);
-                          if (label.find('"')!=string::npos)
-                            of<<CSVQuote(label,',');
-                          else
-                            of<<'"'<<label<<'"';
+                          writeLabel(str(xv[k][div.rem], xv[k].dimension.units));
                         }
                       idx=div.quot;
                     }
@@ -537,7 +541,8 @@ namespace minsky
               for (size_t j=0; j<rank(); ++j)
                 {
                   auto div=std::div(idx, ssize_t(dims[j]));
-                  of << "\""<<str(xv[j][div.rem], xv[j].dimension.units) << "\",";
+                  writeLabel(str(xv[j][div.rem], xv[j].dimension.units));
+                  of<<",";
                   idx=div.quot;
                 }
               of << *d << "\n";

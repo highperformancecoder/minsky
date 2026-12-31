@@ -23,6 +23,7 @@
 #include <gtest/gtest.h>
 #include <boost/filesystem.hpp>
 #include <fstream>
+#include <sstream>
 
 using namespace minsky;
 using namespace std;
@@ -237,6 +238,39 @@ namespace
     lines=readCSV(false,false);
     ASSERT_EQ(8u,lines.size());
     EXPECT_TRUE(lines.back().ends_with(",5"));
+  }
+
+  TEST_F(SheetTest, exportVectorQuotesLongFormatLabels)
+  {
+    auto& m=minsky::minsky();
+    m.canvas.addVariable("labels",VariableType::parameter);
+    auto& param=*m.canvas.itemFocus->variableCast();
+    param.init("iota(4)");
+    m.canvas.addSheet();
+    auto& sheet=dynamic_cast<Sheet&>(*m.canvas.itemFocus);
+    m.model->addWire(param,sheet,0);
+    m.reset();
+    auto hc=param.vValue()->hypercube();
+    hc.xvectors[0]=XVector("label",{Dimension::string,""},{"plain","a\"b","a,b","a\nb"});
+    param.vValue()->hypercube(hc);
+    for (size_t i=0; i<4; ++i)
+      param.vValue()->setValue(i,i);
+
+    for (bool series: {false,true})
+      {
+        const auto path=boost::filesystem::unique_path();
+        sheet.exportAsCSV(path.string(),series);
+        ifstream file(path.string());
+        string line;
+        getline(file,line); // hypercube metadata
+        getline(file,line);
+        EXPECT_EQ("label,value$",line);
+        ostringstream rows;
+        rows<<file.rdbuf();
+        file.close();
+        boost::filesystem::remove(path);
+        EXPECT_EQ("\"plain\",0\n\"a\"\"b\",1\n\"a,b\",2\n\"a\nb\",3\n",rows.str());
+      }
   }
 
   TEST_F(SheetTest, exportAsCSVWithoutValue)
