@@ -23,7 +23,7 @@
 #include <gtest/gtest.h>
 #include <boost/filesystem.hpp>
 #include <fstream>
-#include <sstream>
+#include <iterator>
 
 using namespace minsky;
 using namespace std;
@@ -265,11 +265,10 @@ namespace
         getline(file,line); // hypercube metadata
         getline(file,line);
         EXPECT_EQ("label,value$",line);
-        ostringstream rows;
-        rows<<file.rdbuf();
+        const string rows{istreambuf_iterator<char>(file),istreambuf_iterator<char>()};
         file.close();
         boost::filesystem::remove(path);
-        EXPECT_EQ("\"plain\",0\n\"a\"\"b\",1\n\"a,b\",2\n\"a\nb\",3\n",rows.str());
+        EXPECT_EQ("\"plain\",0\n\"a\"\"b\",1\n\"a,b\",2\n\"a\nb\",3\n",rows);
       }
   }
 
